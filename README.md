@@ -5,7 +5,7 @@ A Projectivy Launcher wallpaper provider using the [Minimalistic Wallpaper Colle
 [![download-apk](https://custom-icon-badges.demolab.com/github/downloads/DenverCoder1/projectivity-plugin-minimalistic-wallpaper/total?label=Download%20APK&logo=download-cloud&logoSource=feather&style=for-the-badge&color=green&labelColor=3e6e02)](https://github.com/DenverCoder1/projectivity-plugin-minimalistic-wallpaper/releases/latest/download/minimalistic-wallpaper.apk)
 [![images](https://custom-icon-badges.demolab.com/github/directory-file-count/DenverCoder1/Minimalistic-Wallpaper-Collection/images?label=Images%20in%20Collection&logo=image&style=for-the-badge&labelColor=024266)](https://github.com/DenverCoder1/Minimalistic-Wallpaper-Collection/tree/main/images)
 
-<img width="800" alt="tv5" src="https://github.com/user-attachments/assets/b947478a-5a6e-47e9-9f13-0c6c4b1da3ea" />
+<img alt="screenshots" src="https://github.com/user-attachments/assets/ed2ff179-e36d-4010-af49-c5ed75a24368" />
 
 # Installation & Usage
 
@@ -14,13 +14,6 @@ A Projectivy Launcher wallpaper provider using the [Minimalistic Wallpaper Colle
 - Set the wallpaper change interval in Projectivy's wallpaper settings (e.g., 15 minutes)
 - The **Next** button cycles through the set of 6 random wallpapers returned by the provider. The plugin caches the set for one hour, after which Projectivy requests a new set on the next wallpaper refresh.
 - In the plugin settings, turn off **Show action button in status bar** to hide the wallpaper preview button. It is enabled by default. The change should go into effect immediately. If the change does not take effect immediately, try waiting until the next refresh or disable and re-enable the plugin.
-
-<hr />
-
-<img width="200" alt="tv" src="https://github.com/user-attachments/assets/e41dbb69-f08f-4f20-b942-2998ac8b67f4" />
-<img width="200" alt="tv3" src="https://github.com/user-attachments/assets/99329831-f531-45a3-881b-600b9645f7d8" />
-<img width="200" alt="tv4" src="https://github.com/user-attachments/assets/36a3dbfd-904a-4a33-a8ff-26f9f375c467" />
-<img width="200" alt="tv6" src="https://github.com/user-attachments/assets/07096e89-bc5c-4258-b57d-b56c59954e1d" />
 
 # Development
 
