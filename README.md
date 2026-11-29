@@ -17,10 +17,10 @@ A Projectivy Launcher wallpaper provider using the [Minimalistic Wallpaper Colle
 
 <hr />
 
-<img width="230" alt="tv" src="https://github.com/user-attachments/assets/e41dbb69-f08f-4f20-b942-2998ac8b67f4" />
-<img width="230" alt="tv3" src="https://github.com/user-attachments/assets/99329831-f531-45a3-881b-600b9645f7d8" />
-<img width="230" alt="tv6" src="https://github.com/user-attachments/assets/07096e89-bc5c-4258-b57d-b56c59954e1d" />
-<img width="230" alt="tv4" src="https://github.com/user-attachments/assets/36a3dbfd-904a-4a33-a8ff-26f9f375c467" />
+<img width="200" alt="tv" src="https://github.com/user-attachments/assets/e41dbb69-f08f-4f20-b942-2998ac8b67f4" />
+<img width="200" alt="tv3" src="https://github.com/user-attachments/assets/99329831-f531-45a3-881b-600b9645f7d8" />
+<img width="200" alt="tv4" src="https://github.com/user-attachments/assets/36a3dbfd-904a-4a33-a8ff-26f9f375c467" />
+<img width="200" alt="tv6" src="https://github.com/user-attachments/assets/07096e89-bc5c-4258-b57d-b56c59954e1d" />
 
 # Development
 
