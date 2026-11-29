@@ -5,7 +5,7 @@ A Projectivy Launcher wallpaper provider using the [Minimalistic Wallpaper Colle
 [![download-apk](https://custom-icon-badges.demolab.com/github/downloads/DenverCoder1/projectivity-plugin-minimalistic-wallpaper/total?label=Download%20APK&logo=download-cloud&logoSource=feather&style=for-the-badge&color=green&labelColor=3e6e02)](https://github.com/DenverCoder1/projectivity-plugin-minimalistic-wallpaper/releases/latest/download/minimalistic-wallpaper.apk)
 [![images](https://custom-icon-badges.demolab.com/github/directory-file-count/DenverCoder1/Minimalistic-Wallpaper-Collection/images?label=Images%20in%20Collection&logo=image&style=for-the-badge&labelColor=024266)](https://github.com/DenverCoder1/Minimalistic-Wallpaper-Collection/tree/main/images)
 
-<img width="800" alt="image" src="https://github.com/user-attachments/assets/63a0800a-8d96-478e-afd6-86b92e24d271" />
+<img width="800" alt="image" src="https://github.com/user-attachments/assets/b947478a-5a6e-47e9-9f13-0c6c4b1da3ea" />
 
 # Installation & Usage
 
