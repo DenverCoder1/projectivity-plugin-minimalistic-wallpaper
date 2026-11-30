@@ -2,6 +2,7 @@ package tv.projectivy.plugin.wallpaperprovider.minimalistic
 
 import android.app.Service
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.IBinder
 import android.util.Log
 import java.io.IOException
@@ -22,14 +23,15 @@ import tv.projectivy.plugin.wallpaperprovider.api.WallpaperType
 
 class WallpaperProviderService : Service() {
     private lateinit var cache: WallpaperCache
+    private lateinit var cacheStorage: SharedPreferences
 
     override fun onCreate() {
         super.onCreate()
         PreferencesManager.init(this)
-        val storage = getSharedPreferences("wallpaper_cache", MODE_PRIVATE)
+        cacheStorage = getSharedPreferences(CACHE_PREFERENCES, MODE_PRIVATE)
         cache = WallpaperCache(
-            read = { storage.getString("wallpapers", null) },
-            write = { storage.edit().putString("wallpapers", it).apply() },
+            read = { cacheStorage.getString("wallpapers", null) },
+            write = { cacheStorage.edit().putString("wallpapers", it).apply() },
             now = System::currentTimeMillis,
             fetch = { count -> loadRandomWallpapers(count, false, ::resolveWallpaper) }
         )
@@ -45,7 +47,20 @@ class WallpaperProviderService : Service() {
                 PreferencesManager.SHOW_ACTION_BUTTON,
                 PreferencesManager.DEFAULT_SHOW_ACTION_BUTTON
             ]
-            return cache.get(PreferencesManager.wallpaperCount, PreferencesManager.cacheDurationHours)
+            val wallpaperCount = PreferencesManager.wallpaperCount
+            val forceRefresh = cacheStorage.getBoolean(FORCE_REFRESH_KEY, false)
+            val wallpapers = try {
+                cache.get(wallpaperCount, PreferencesManager.cacheDurationHours, forceRefresh)
+            } catch (e: IOException) {
+                if (forceRefresh) {
+                    recordManualFetchResult(0, wallpaperCount)
+                }
+                throw e
+            }
+            if (forceRefresh) {
+                recordManualFetchResult(wallpapers.size, wallpaperCount)
+            }
+            return wallpapers
                 .map { it.copy(actionUri = if (showActionButton) it.uri else null) }
         }
 
@@ -54,6 +69,19 @@ class WallpaperProviderService : Service() {
         override fun setPreferences(params: String) {
             PreferencesManager.import(params)
         }
+    }
+
+    private fun recordManualFetchResult(fetchedCount: Int, requestedCount: Int) {
+        cacheStorage.edit()
+            .remove(FORCE_REFRESH_KEY)
+            .putString(FETCH_RESULT_KEY, "$fetchedCount:$requestedCount")
+            .apply()
+    }
+
+    internal companion object {
+        const val CACHE_PREFERENCES = "wallpaper_cache"
+        const val FORCE_REFRESH_KEY = "force_refresh"
+        const val FETCH_RESULT_KEY = "manual_fetch_result"
     }
 }
 
@@ -70,7 +98,7 @@ internal class WallpaperCache(
     private val fetch: (Int) -> List<Wallpaper>
 ) {
     @Synchronized
-    fun get(count: Int, durationHours: Int): List<Wallpaper> {
+    fun get(count: Int, durationHours: Int, forceRefresh: Boolean = false): List<Wallpaper> {
         require(count in 1..PreferencesManager.MAX_WALLPAPER_COUNT)
         require(durationHours in PreferencesManager.MIN_CACHE_DURATION_HOURS..PreferencesManager.MAX_CACHE_DURATION_HOURS)
         val currentTime = now()
@@ -85,7 +113,7 @@ internal class WallpaperCache(
                 null
             }
         }
-        if (cached != null && cached.wallpapers.size == count &&
+        if (!forceRefresh && cached != null && cached.wallpapers.size == count &&
             currentTime >= cached.fetchedAt &&
             currentTime - cached.fetchedAt < durationHours * 3_600_000L
         ) {
