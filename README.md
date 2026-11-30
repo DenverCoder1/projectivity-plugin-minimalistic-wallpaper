@@ -12,8 +12,13 @@ A Projectivy Launcher wallpaper provider using the [Minimalistic Wallpaper Colle
 - The plugin can be installed with the AFTV Downloader Code **6726681** or from the [**Releases page**](https://github.com/DenverCoder1/projectivity-plugin-minimalistic-wallpaper/releases). Click on the [`minimalistic-wallpaper.apk`](https://github.com/DenverCoder1/projectivity-plugin-minimalistic-wallpaper/releases/latest/download/minimalistic-wallpaper.apk) asset in the latest release to download, then install the app.
 - Select **Minimalistic Wallpaper** as the wallpaper provider in Projectivy Launcher.
 - Set the wallpaper change interval in Projectivy's wallpaper settings (e.g., 15 minutes)
-- The **Next** button cycles through the set of 6 random wallpapers returned by the provider. The plugin caches the set for one hour, after which Projectivy requests a new set on the next wallpaper refresh.
-- In the plugin settings, turn off **Show action button in status bar** to hide the wallpaper preview button. It is enabled by default. The "View" button in the "This Wallpaper" screen will also be disabled when this feature is turned off. The change should go into effect immediately. If the change does not take effect immediately, try waiting until the next refresh or disable and re-enable the plugin.
+- The **Next** button cycles through the set of cached wallpapers. The plugin will fetch new wallpapers according to the cache duration setting. By default, 6 wallpapers are cached at a time and the cache is refreshed every hour.
+
+## Settings
+
+- **Cached wallpaper count**: The number of wallpapers to cache locally at a time (1-100). The default is 6.
+- **Cache duration in hours**: How long to keep cached wallpapers before fetching new ones (1-8760). The default is 1 hour.
+- **Show action button in status bar**: Toggle the wallpaper preview button in the status bar. Enabled by default. When unchecked, the "View" button in the "This wallpaper" screen will also be disabled. The change should take effect immediately. If it does not, try waiting until the next wallpaper refresh or disable and re-enable the plugin.
 
 # Development
 

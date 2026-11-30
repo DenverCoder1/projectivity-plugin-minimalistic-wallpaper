@@ -69,7 +69,7 @@
                 android:name="settingsActivity"
                 android:value=".SettingsActivity"/>
 
-            <!-- How long should Projectivy keep wallpapers before a new request -->
+            <!-- The plugin manages its configurable cache; request it on each refresh. -->
             <meta-data
                 android:name="itemsCacheDurationMillis"
                 android:value="@integer/items_cache_duration_millis"/>

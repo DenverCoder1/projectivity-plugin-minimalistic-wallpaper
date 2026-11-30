@@ -8,6 +8,7 @@ import java.util.Collections
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import tv.projectivy.plugin.wallpaperprovider.api.Wallpaper
 
 class WallpaperProviderServiceTest {
     private fun withResponse(status: Int, location: String?, test: (URL) -> Unit) {
@@ -52,6 +53,93 @@ class WallpaperProviderServiceTest {
                 wallpaper.actionUri
             )
         }
+    }
+
+    @Test
+    fun cachePersistsUntilExpiryAndRespectsCountAndDurationChanges() {
+        var stored: String? = null
+        var time = 1_000L
+        var fetches = 0
+        fun cache() = WallpaperCache(
+            read = { stored },
+            write = { stored = it },
+            now = { time },
+            fetch = { count ->
+                fetches++
+                List(count) {
+                    val uri = "https://example.com/$fetches/$it"
+                    Wallpaper(uri = uri, title = "image $it", source = uri, author = "minimalistic-wallpaper.demolab.com")
+                }
+            }
+        )
+
+        val first = cache().get(2, 2)
+        time += 60 * 60_000L
+        assertEquals(first, cache().get(2, 2))
+        assertEquals(1, fetches)
+        cache().get(2, 1)
+        assertEquals(2, fetches)
+        cache().get(3, 1)
+        assertEquals(3, fetches)
+        time += 60 * 60_000L
+        cache().get(3, 1)
+        assertEquals(4, fetches)
+    }
+
+    @Test
+    fun partialFetchesDoNotReuseStaleResults() {
+        var stored: String? = null
+        var fetches = 0
+        var partial = false
+        var time = 1_000L
+        val cache = WallpaperCache(
+            read = { stored },
+            write = { stored = it },
+            now = { time },
+            fetch = { count ->
+                fetches++
+                List(if (partial) count - 1 else count) { Wallpaper(uri = "https://example.com/$fetches/$it") }
+            }
+        )
+        cache.get(2, 1)
+        val previous = stored
+        time += 60 * 60_000L
+        partial = true
+        cache.get(2, 1)
+        cache.get(2, 1)
+        assertEquals(3, fetches)
+        assertEquals(previous, stored)
+    }
+
+    @Test
+    fun cacheRejectsInvalidSettingsAndFutureTimestamps() {
+        var stored: String? = null
+        var time = 2_000L
+        var fetches = 0
+        val cache = WallpaperCache(
+            read = { stored },
+            write = { stored = it },
+            now = { time },
+            fetch = { count ->
+                fetches++
+                List(count) { Wallpaper(uri = "https://example.com/$fetches/$it") }
+            }
+        )
+        assertThrows(IllegalArgumentException::class.java) { cache.get(0, 1) }
+        assertThrows(IllegalArgumentException::class.java) { cache.get(101, 1) }
+        assertThrows(IllegalArgumentException::class.java) { cache.get(1, -1) }
+        assertThrows(IllegalArgumentException::class.java) { cache.get(1, 0) }
+        assertThrows(IllegalArgumentException::class.java) { cache.get(1, 8761) }
+        cache.get(1, 1)
+        time = 1_000L
+        cache.get(1, 1)
+        assertEquals(2, fetches)
+        time += 8760 * 3_600_000L - 1
+        cache.get(1, 8760)
+        assertEquals(2, fetches)
+        time++
+        cache.get(1, 8760)
+        assertEquals(3, fetches)
     }
 
     @Test

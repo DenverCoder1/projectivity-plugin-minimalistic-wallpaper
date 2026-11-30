@@ -12,17 +12,27 @@ import java.net.URL
 import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import tv.projectivy.plugin.wallpaperprovider.api.Event
 import tv.projectivy.plugin.wallpaperprovider.api.IWallpaperProviderService
 import tv.projectivy.plugin.wallpaperprovider.api.Wallpaper
 import tv.projectivy.plugin.wallpaperprovider.api.WallpaperType
 
-private const val WALLPAPERS_PER_REQUEST = 6
-
 class WallpaperProviderService : Service() {
+    private lateinit var cache: WallpaperCache
+
     override fun onCreate() {
         super.onCreate()
         PreferencesManager.init(this)
+        val storage = getSharedPreferences("wallpaper_cache", MODE_PRIVATE)
+        cache = WallpaperCache(
+            read = { storage.getString("wallpapers", null) },
+            write = { storage.edit().putString("wallpapers", it).apply() },
+            now = System::currentTimeMillis,
+            fetch = { count -> loadRandomWallpapers(count, false, ::resolveWallpaper) }
+        )
     }
 
     override fun onBind(intent: Intent): IBinder = binder
@@ -35,7 +45,8 @@ class WallpaperProviderService : Service() {
                 PreferencesManager.SHOW_ACTION_BUTTON,
                 PreferencesManager.DEFAULT_SHOW_ACTION_BUTTON
             ]
-            return loadRandomWallpapers(WALLPAPERS_PER_REQUEST, showActionButton, ::resolveWallpaper)
+            return cache.get(PreferencesManager.wallpaperCount, PreferencesManager.cacheDurationHours)
+                .map { it.copy(actionUri = if (showActionButton) it.uri else null) }
         }
 
         override fun getPreferences(): String = PreferencesManager.export()
@@ -43,6 +54,52 @@ class WallpaperProviderService : Service() {
         override fun setPreferences(params: String) {
             PreferencesManager.import(params)
         }
+    }
+}
+
+@Serializable
+internal data class CachedWallpaper(val uri: String, val title: String?)
+
+@Serializable
+internal data class CachedWallpapers(val fetchedAt: Long, val wallpapers: List<CachedWallpaper>)
+
+internal class WallpaperCache(
+    private val read: () -> String?,
+    private val write: (String?) -> Unit,
+    private val now: () -> Long,
+    private val fetch: (Int) -> List<Wallpaper>
+) {
+    @Synchronized
+    fun get(count: Int, durationHours: Int): List<Wallpaper> {
+        require(count in 1..PreferencesManager.MAX_WALLPAPER_COUNT)
+        require(durationHours in PreferencesManager.MIN_CACHE_DURATION_HOURS..PreferencesManager.MAX_CACHE_DURATION_HOURS)
+        val currentTime = now()
+        val cached = read()?.let {
+            try {
+                Json.decodeFromString<CachedWallpapers>(it)
+            } catch (e: SerializationException) {
+                Log.e("WallpaperCache", "Invalid cached wallpapers", e)
+                null
+            } catch (e: IllegalArgumentException) {
+                Log.e("WallpaperCache", "Invalid cached wallpapers", e)
+                null
+            }
+        }
+        if (cached != null && cached.wallpapers.size == count &&
+            currentTime >= cached.fetchedAt &&
+            currentTime - cached.fetchedAt < durationHours * 3_600_000L
+        ) {
+            return cached.wallpapers.map {
+                Wallpaper(uri = it.uri, title = it.title, source = it.uri, author = "minimalistic-wallpaper.demolab.com")
+            }
+        }
+
+        val wallpapers = fetch(count)
+        if (wallpapers.size == count) {
+            val entry = CachedWallpapers(now(), wallpapers.map { CachedWallpaper(it.uri, it.title) })
+            write(Json.encodeToString(entry))
+        }
+        return wallpapers
     }
 }
 
