@@ -27,11 +27,37 @@ import kotlin.collections.mapTo
 object PreferencesManager {
     const val SHOW_ACTION_BUTTON = "show_action_button"
     const val DEFAULT_SHOW_ACTION_BUTTON = true
+    const val WALLPAPER_COUNT = "wallpaper_count"
+    const val DEFAULT_WALLPAPER_COUNT = 6
+    const val MAX_WALLPAPER_COUNT = 100
+    const val CACHE_DURATION_MINUTES = "cache_duration_minutes"
+    const val DEFAULT_CACHE_DURATION_MINUTES = 60
+    const val MAX_CACHE_DURATION_MINUTES = 525600
 
     lateinit var preferences: SharedPreferences
 
     fun init(context: Context) {
         preferences = PreferenceManager.getDefaultSharedPreferences(context)
+    }
+
+    val wallpaperCount: Int
+        get() = boundedInt(WALLPAPER_COUNT, DEFAULT_WALLPAPER_COUNT, 1..MAX_WALLPAPER_COUNT)
+
+    val cacheDurationMinutes: Int
+        get() = boundedInt(CACHE_DURATION_MINUTES, DEFAULT_CACHE_DURATION_MINUTES, 0..MAX_CACHE_DURATION_MINUTES)
+
+    private fun boundedInt(key: String, default: Int, range: IntRange): Int {
+        val value = try {
+            preferences.getInt(key, default)
+        } catch (e: ClassCastException) {
+            Log.e("PreferencesManager", "Invalid type for $key", e)
+            return default
+        }
+        if (value !in range) {
+            Log.e("PreferencesManager", "Invalid value for $key: $value")
+            return default
+        }
+        return value
     }
 
     private val json by lazy {
@@ -112,6 +138,15 @@ object PreferencesManager {
         if (jsonElement is JsonObject) {
             val editor = sharedPreferences.edit()
             jsonElement.forEach { (key, value) ->
+                val range = when (key) {
+                    WALLPAPER_COUNT -> 1..MAX_WALLPAPER_COUNT
+                    CACHE_DURATION_MINUTES -> 0..MAX_CACHE_DURATION_MINUTES
+                    else -> null
+                }
+                if (range != null) {
+                    val number = (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+                    require(number != null && number in range) { "Invalid value for $key" }
+                }
                 when (value) {
                     is JsonPrimitive -> {
                         when {
