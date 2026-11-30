@@ -73,41 +73,42 @@ class WallpaperProviderServiceTest {
             }
         )
 
-        val first = cache().get(2, 60)
-        time += 30 * 60_000L
-        assertEquals(first, cache().get(2, 60))
+        val first = cache().get(2, 2)
+        time += 60 * 60_000L
+        assertEquals(first, cache().get(2, 2))
         assertEquals(1, fetches)
-        cache().get(2, 30)
+        cache().get(2, 1)
         assertEquals(2, fetches)
-        cache().get(3, 60)
+        cache().get(3, 1)
         assertEquals(3, fetches)
         time += 60 * 60_000L
-        cache().get(3, 60)
+        cache().get(3, 1)
         assertEquals(4, fetches)
     }
 
     @Test
-    fun disabledCacheAndPartialFetchesDoNotReuseStaleResults() {
+    fun partialFetchesDoNotReuseStaleResults() {
         var stored: String? = null
         var fetches = 0
         var partial = false
+        var time = 1_000L
         val cache = WallpaperCache(
             read = { stored },
             write = { stored = it },
-            now = { 1_000L },
+            now = { time },
             fetch = { count ->
                 fetches++
                 List(if (partial) count - 1 else count) { Wallpaper(uri = "https://example.com/$fetches/$it") }
             }
         )
-        cache.get(2, 60)
-        cache.get(2, 0)
-        assertEquals(null, stored)
+        cache.get(2, 1)
+        val previous = stored
+        time += 60 * 60_000L
         partial = true
-        cache.get(2, 60)
-        cache.get(2, 60)
-        assertEquals(4, fetches)
-        assertEquals(null, stored)
+        cache.get(2, 1)
+        cache.get(2, 1)
+        assertEquals(3, fetches)
+        assertEquals(previous, stored)
     }
 
     @Test
@@ -124,14 +125,21 @@ class WallpaperProviderServiceTest {
                 List(count) { Wallpaper(uri = "https://example.com/$fetches/$it") }
             }
         )
-        assertThrows(IllegalArgumentException::class.java) { cache.get(0, 60) }
-        assertThrows(IllegalArgumentException::class.java) { cache.get(21, 60) }
+        assertThrows(IllegalArgumentException::class.java) { cache.get(0, 1) }
+        assertThrows(IllegalArgumentException::class.java) { cache.get(101, 1) }
         assertThrows(IllegalArgumentException::class.java) { cache.get(1, -1) }
-        assertThrows(IllegalArgumentException::class.java) { cache.get(1, 10081) }
-        cache.get(1, 60)
+        assertThrows(IllegalArgumentException::class.java) { cache.get(1, 0) }
+        assertThrows(IllegalArgumentException::class.java) { cache.get(1, 8761) }
+        cache.get(1, 1)
         time = 1_000L
-        cache.get(1, 60)
+        cache.get(1, 1)
         assertEquals(2, fetches)
+        time += 8760 * 3_600_000L - 1
+        cache.get(1, 8760)
+        assertEquals(2, fetches)
+        time++
+        cache.get(1, 8760)
+        assertEquals(3, fetches)
     }
 
     @Test

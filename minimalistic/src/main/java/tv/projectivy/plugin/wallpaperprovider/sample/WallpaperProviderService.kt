@@ -45,7 +45,7 @@ class WallpaperProviderService : Service() {
                 PreferencesManager.SHOW_ACTION_BUTTON,
                 PreferencesManager.DEFAULT_SHOW_ACTION_BUTTON
             ]
-            return cache.get(PreferencesManager.wallpaperCount, PreferencesManager.cacheDurationMinutes)
+            return cache.get(PreferencesManager.wallpaperCount, PreferencesManager.cacheDurationHours)
                 .map { it.copy(actionUri = if (showActionButton) it.uri else null) }
         }
 
@@ -70,13 +70,9 @@ internal class WallpaperCache(
     private val fetch: (Int) -> List<Wallpaper>
 ) {
     @Synchronized
-    fun get(count: Int, durationMinutes: Int): List<Wallpaper> {
+    fun get(count: Int, durationHours: Int): List<Wallpaper> {
         require(count in 1..PreferencesManager.MAX_WALLPAPER_COUNT)
-        require(durationMinutes in 0..PreferencesManager.MAX_CACHE_DURATION_MINUTES)
-        if (durationMinutes == 0) {
-            write(null)
-            return fetch(count)
-        }
+        require(durationHours in PreferencesManager.MIN_CACHE_DURATION_HOURS..PreferencesManager.MAX_CACHE_DURATION_HOURS)
         val currentTime = now()
         val cached = read()?.let {
             try {
@@ -91,7 +87,7 @@ internal class WallpaperCache(
         }
         if (cached != null && cached.wallpapers.size == count &&
             currentTime >= cached.fetchedAt &&
-            currentTime - cached.fetchedAt < durationMinutes * 60_000L
+            currentTime - cached.fetchedAt < durationHours * 3_600_000L
         ) {
             return cached.wallpapers.map {
                 Wallpaper(uri = it.uri, title = it.title, source = it.uri, author = "minimalistic-wallpaper.demolab.com")

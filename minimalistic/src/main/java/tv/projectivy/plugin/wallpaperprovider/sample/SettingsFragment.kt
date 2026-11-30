@@ -21,7 +21,7 @@ class SettingsFragment : GuidedStepSupportFragment() {
 
     override fun onCreateActions(actions: MutableList<GuidedAction>, savedInstanceState: Bundle?) {
         actions.add(numberAction(WALLPAPER_COUNT_ID, R.string.wallpaper_count, PreferencesManager.wallpaperCount))
-        actions.add(numberAction(CACHE_DURATION_ID, R.string.cache_duration, PreferencesManager.cacheDurationMinutes))
+        actions.add(numberAction(CACHE_DURATION_ID, R.string.cache_duration, PreferencesManager.cacheDurationHours))
         actions.add(
             GuidedAction.Builder(requireContext())
                 .id(SHOW_ACTION_BUTTON_ID)
@@ -61,8 +61,8 @@ class SettingsFragment : GuidedStepSupportFragment() {
                 1..PreferencesManager.MAX_WALLPAPER_COUNT, R.string.invalid_wallpaper_count
             )
             CACHE_DURATION_ID -> Setting(
-                PreferencesManager.CACHE_DURATION_MINUTES, PreferencesManager.cacheDurationMinutes,
-                0..PreferencesManager.MAX_CACHE_DURATION_MINUTES, R.string.invalid_cache_duration
+                PreferencesManager.CACHE_DURATION_HOURS, PreferencesManager.cacheDurationHours,
+                PreferencesManager.MIN_CACHE_DURATION_HOURS..PreferencesManager.MAX_CACHE_DURATION_HOURS, R.string.invalid_cache_duration
             )
             else -> return super.onGuidedActionEditedAndProceed(action)
         }

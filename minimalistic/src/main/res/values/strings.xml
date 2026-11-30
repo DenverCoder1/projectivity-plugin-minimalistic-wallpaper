@@ -9,7 +9,7 @@
     <string name="settings">Settings</string>
     <string name="show_action_button">Show action button in status bar</string>
     <string name="wallpaper_count">Cached wallpaper count</string>
-    <string name="cache_duration">Cache duration in minutes</string>
+    <string name="cache_duration">Cache duration in hours</string>
     <string name="invalid_wallpaper_count">Enter a number from 1 to 100.</string>
-    <string name="invalid_cache_duration">Enter a number from 0 to 10080.</string>
+    <string name="invalid_cache_duration">Enter a number from 1 to 8760.</string>
 </resources>

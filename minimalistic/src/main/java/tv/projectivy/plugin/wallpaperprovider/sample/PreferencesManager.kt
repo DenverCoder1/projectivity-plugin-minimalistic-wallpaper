@@ -30,9 +30,10 @@ object PreferencesManager {
     const val WALLPAPER_COUNT = "wallpaper_count"
     const val DEFAULT_WALLPAPER_COUNT = 6
     const val MAX_WALLPAPER_COUNT = 100
-    const val CACHE_DURATION_MINUTES = "cache_duration_minutes"
-    const val DEFAULT_CACHE_DURATION_MINUTES = 60
-    const val MAX_CACHE_DURATION_MINUTES = 525600
+    const val CACHE_DURATION_HOURS = "cache_duration_hours"
+    const val MIN_CACHE_DURATION_HOURS = 1
+    const val DEFAULT_CACHE_DURATION_HOURS = 1
+    const val MAX_CACHE_DURATION_HOURS = 8760
 
     lateinit var preferences: SharedPreferences
 
@@ -43,8 +44,8 @@ object PreferencesManager {
     val wallpaperCount: Int
         get() = boundedInt(WALLPAPER_COUNT, DEFAULT_WALLPAPER_COUNT, 1..MAX_WALLPAPER_COUNT)
 
-    val cacheDurationMinutes: Int
-        get() = boundedInt(CACHE_DURATION_MINUTES, DEFAULT_CACHE_DURATION_MINUTES, 0..MAX_CACHE_DURATION_MINUTES)
+    val cacheDurationHours: Int
+        get() = boundedInt(CACHE_DURATION_HOURS, DEFAULT_CACHE_DURATION_HOURS, MIN_CACHE_DURATION_HOURS..MAX_CACHE_DURATION_HOURS)
 
     private fun boundedInt(key: String, default: Int, range: IntRange): Int {
         val value = try {
@@ -140,7 +141,7 @@ object PreferencesManager {
             jsonElement.forEach { (key, value) ->
                 val range = when (key) {
                     WALLPAPER_COUNT -> 1..MAX_WALLPAPER_COUNT
-                    CACHE_DURATION_MINUTES -> 0..MAX_CACHE_DURATION_MINUTES
+                    CACHE_DURATION_HOURS -> MIN_CACHE_DURATION_HOURS..MAX_CACHE_DURATION_HOURS
                     else -> null
                 }
                 if (range != null) {
