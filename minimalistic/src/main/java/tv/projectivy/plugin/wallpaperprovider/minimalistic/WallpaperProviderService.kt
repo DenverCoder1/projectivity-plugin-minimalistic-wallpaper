@@ -10,6 +10,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URL
+import java.net.URLEncoder
 import java.util.UUID
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
@@ -21,6 +22,7 @@ import tv.projectivy.plugin.wallpaperprovider.api.Wallpaper
 import tv.projectivy.plugin.wallpaperprovider.api.WallpaperType
 
 private val wallpaperApiJson = Json { ignoreUnknownKeys = true }
+private const val WALLPAPER_PAGE_PREFIX = "https://minimalistic-wallpaper.demolab.com/#"
 
 class WallpaperProviderService : Service() {
     private lateinit var cache: WallpaperCache
@@ -62,7 +64,7 @@ class WallpaperProviderService : Service() {
                 recordManualFetchResult(wallpapers.size, wallpaperCount)
             }
             return wallpapers
-                .map { it.copy(actionUri = if (showActionButton) it.uri else null) }
+                .map { it.withActionButton(showActionButton) }
         }
 
         override fun getPreferences(): String = PreferencesManager.export()
@@ -86,8 +88,16 @@ class WallpaperProviderService : Service() {
     }
 }
 
+internal fun Wallpaper.withActionButton(showActionButton: Boolean): Wallpaper =
+    copy(actionUri = if (showActionButton) source ?: uri else null)
+
 @Serializable
-internal data class CachedWallpaper(val uri: String, val title: String?)
+internal data class CachedWallpaper(
+    val uri: String,
+    val title: String?,
+    val source: String? = null,
+    val author: String? = null
+)
 
 @Serializable
 internal data class CachedWallpapers(val fetchedAt: Long, val wallpapers: List<CachedWallpaper>)
@@ -98,6 +108,8 @@ internal data class WallpaperApiResponse(val wallpapers: List<WallpaperApiEntry>
 @Serializable
 internal data class WallpaperApiEntry(
     val filename: String,
+    val author: String,
+    val title: String,
     @SerialName("source_url") val sourceUrl: String
 )
 
@@ -133,14 +145,32 @@ internal class WallpaperCache(
             currentTime >= cached.fetchedAt &&
             currentTime - cached.fetchedAt < durationHours * 3_600_000L
         ) {
-            return cached.wallpapers.map {
-                Wallpaper(uri = it.uri, title = it.title, source = it.uri, author = "minimalistic-wallpaper.demolab.com")
+            val normalizedWallpapers = cached.wallpapers.map {
+                if (it.uri.startsWith(WALLPAPER_PAGE_PREFIX) && it.source != null) {
+                    it.copy(uri = it.source, source = it.uri)
+                } else {
+                    it
+                }
+            }
+            if (normalizedWallpapers != cached.wallpapers) {
+                write(Json.encodeToString(cached.copy(wallpapers = normalizedWallpapers)))
+            }
+            return normalizedWallpapers.map {
+                Wallpaper(
+                    uri = it.uri,
+                    title = it.title,
+                    source = it.source ?: it.uri,
+                    author = it.author ?: "minimalistic-wallpaper.demolab.com"
+                )
             }
         }
 
         val wallpapers = fetch(count)
         if (wallpapers.size == count) {
-            val entry = CachedWallpapers(now(), wallpapers.map { CachedWallpaper(it.uri, it.title) })
+            val entry = CachedWallpapers(
+                now(),
+                wallpapers.map { CachedWallpaper(it.uri, it.title, it.source, it.author) }
+            )
             write(Json.encodeToString(entry))
         }
         return wallpapers
@@ -203,10 +233,32 @@ internal fun loadRandomWallpapers(
 private fun FallbackWallpaper.toWallpaper(showActionButton: Boolean): Wallpaper =
     toWallpaper(name, downloadUrl, showActionButton)
 
-private fun WallpaperApiEntry.toWallpaper(showActionButton: Boolean): Wallpaper =
-    toWallpaper(filename, sourceUrl, showActionButton)
+private fun WallpaperApiEntry.toWallpaper(showActionButton: Boolean): Wallpaper {
+    validateWallpaperDetails(filename, sourceUrl)
+    val encodedFilename = URLEncoder.encode(filename, Charsets.UTF_8.name()).replace("+", "%20")
+    val wallpaperPage = "$WALLPAPER_PAGE_PREFIX$encodedFilename"
+    return Wallpaper(
+        uri = sourceUrl,
+        type = WallpaperType.IMAGE,
+        source = wallpaperPage,
+        title = title,
+        author = author
+    ).withActionButton(showActionButton)
+}
 
 private fun toWallpaper(filename: String, sourceUrl: String, showActionButton: Boolean): Wallpaper {
+    val uri = validateWallpaperDetails(filename, sourceUrl)
+    val wallpaperUrl = uri.toASCIIString()
+    return Wallpaper(
+        uri = wallpaperUrl,
+        type = WallpaperType.IMAGE,
+        source = wallpaperUrl,
+        title = filename,
+        author = "minimalistic-wallpaper.demolab.com"
+    ).withActionButton(showActionButton)
+}
+
+private fun validateWallpaperDetails(filename: String, sourceUrl: String): URI {
     val uri = try {
         URI(sourceUrl)
     } catch (e: URISyntaxException) {
@@ -215,15 +267,7 @@ private fun toWallpaper(filename: String, sourceUrl: String, showActionButton: B
     if (uri.scheme !in listOf("http", "https") || uri.host.isNullOrEmpty() || filename.isBlank()) {
         throw IOException("Invalid wallpaper details: $filename, $sourceUrl")
     }
-    val wallpaperUrl = uri.toASCIIString()
-    return Wallpaper(
-        uri = wallpaperUrl,
-        type = WallpaperType.IMAGE,
-        source = wallpaperUrl,
-        title = filename,
-        author = "minimalistic-wallpaper.demolab.com",
-        actionUri = if (showActionButton) wallpaperUrl else null
-    )
+    return uri
 }
 
 internal fun fetchWallpaperJson(requestUrl: URL): String {
