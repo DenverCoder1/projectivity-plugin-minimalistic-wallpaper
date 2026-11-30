@@ -10,6 +10,11 @@
     <string name="show_action_button">Show action button in status bar</string>
     <string name="wallpaper_count">Cached wallpaper count</string>
     <string name="cache_duration">Cache duration in hours</string>
+    <string name="fetch_new_wallpapers">Fetch new wallpaper set now</string>
+    <string name="fetch_new_wallpapers_description">Get fresh wallpapers without waiting for the cache to expire.</string>
+    <string name="fetch_new_wallpapers_success">Fetched a new wallpaper set successfully.</string>
+    <string name="fetch_new_wallpapers_incomplete">Only %1$d of %2$d wallpapers could be fetched.</string>
+    <string name="fetch_new_wallpapers_failed">Could not fetch wallpapers. Check your connection and try again.</string>
     <string name="invalid_wallpaper_count">Enter a number from 1 to 100.</string>
     <string name="invalid_cache_duration">Enter a number from 1 to 8760.</string>
 </resources>

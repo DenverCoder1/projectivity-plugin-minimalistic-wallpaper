@@ -35,6 +35,13 @@ class SettingsFragment : GuidedStepSupportFragment() {
                 )
                 .build()
         )
+        actions.add(
+            GuidedAction.Builder(requireContext())
+                .id(FETCH_NEW_WALLPAPERS_ID)
+                .title(R.string.fetch_new_wallpapers)
+                .description(R.string.fetch_new_wallpapers_description)
+                .build()
+        )
     }
 
     private fun numberAction(id: Long, title: Int, value: Int): GuidedAction =
@@ -48,9 +55,12 @@ class SettingsFragment : GuidedStepSupportFragment() {
             .build()
 
     override fun onGuidedActionClicked(action: GuidedAction) {
-        if (action.id == SHOW_ACTION_BUTTON_ID) {
-            PreferencesManager[PreferencesManager.SHOW_ACTION_BUTTON] = action.isChecked
-            (requireActivity() as SettingsActivity).requestWallpaperUpdate()
+        when (action.id) {
+            SHOW_ACTION_BUTTON_ID -> {
+                PreferencesManager[PreferencesManager.SHOW_ACTION_BUTTON] = action.isChecked
+                (requireActivity() as SettingsActivity).requestWallpaperUpdate()
+            }
+            FETCH_NEW_WALLPAPERS_ID -> (requireActivity() as SettingsActivity).requestWallpaperUpdate(forceRefresh = true)
         }
     }
 
@@ -87,5 +97,6 @@ class SettingsFragment : GuidedStepSupportFragment() {
         const val SHOW_ACTION_BUTTON_ID = 1L
         const val WALLPAPER_COUNT_ID = 2L
         const val CACHE_DURATION_ID = 3L
+        const val FETCH_NEW_WALLPAPERS_ID = 4L
     }
 }

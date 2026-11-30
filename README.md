@@ -19,6 +19,7 @@ A Projectivy Launcher wallpaper provider using the [Minimalistic Wallpaper Colle
 - **Cached wallpaper count**: The number of wallpapers to cache locally at a time (1-100). The default is 6.
 - **Cache duration in hours**: How long to keep cached wallpapers before fetching new ones (1-8760). The default is 1 hour.
 - **Show action button in status bar**: Toggle the wallpaper preview button in the status bar. Enabled by default. When unchecked, the "View" button in the "This wallpaper" screen will also be disabled. The change should take effect immediately. If it does not, try waiting until the next wallpaper refresh or disable and re-enable the plugin.
+- **Fetch new wallpaper set now**: Immediately request a fresh set without waiting for the cache to expire. The plugin reports whether the set was fetched successfully or only partially.
 
 # Development
 
@@ -32,3 +33,14 @@ A Projectivy Launcher wallpaper provider using the [Minimalistic Wallpaper Colle
 - Create an Android signing keystore and configure the repository secrets `ANDROID_KEYSTORE_BASE64` (the base64-encoded keystore), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
 - Run **Build and release APK** from the Actions tab on the desired branch, providing a new release tag. Before building, the workflow increments `versionCode`, sets `versionName` to the tag without a leading `v`, and commits and pushes the change to that branch. It then builds and signs the release APK and publishes a GitHub release at that commit.
 - The version commit is pushed before the build, so a failed build or release still advances `versionCode`. Rerunning the workflow increments it again.
+
+## Roadmap
+
+These are ideas for consideration, not committed release plans.
+
+- Ensure no duplicate wallpapers are displayed within the cached set. Best implemented upstream with a random seed or shuffle mechanism.
+- Add wallpaper collection or category filters. Changes can be made upstream in the source API integration and propagated to the plugin.
+- Let users mark wallpapers as favorites or exclude them from future rotations.
+- Support additional wallpaper collections or user-provided image sources. (Note: The official Overflight plugin supports JSON sources already so it may not be necessary to implement it here.)
+- Offer an offline gallery by saving selected wallpapers locally.
+- Add optional time-of-day or day-of-week wallpaper selection.

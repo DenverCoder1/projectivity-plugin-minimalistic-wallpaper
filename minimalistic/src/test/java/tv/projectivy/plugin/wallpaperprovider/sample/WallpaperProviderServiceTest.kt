@@ -87,6 +87,27 @@ class WallpaperProviderServiceTest {
     }
 
     @Test
+    fun forceRefreshBypassesUnexpiredCache() {
+        var stored: String? = null
+        var fetches = 0
+        val cache = WallpaperCache(
+            read = { stored },
+            write = { stored = it },
+            now = { 1_000L },
+            fetch = { count ->
+                fetches++
+                List(count) { Wallpaper(uri = "https://example.com/$fetches/$it") }
+            }
+        )
+
+        val cached = cache.get(2, 2)
+        val refreshed = cache.get(2, 2, forceRefresh = true)
+
+        assertEquals(2, fetches)
+        assertEquals(false, cached == refreshed)
+    }
+
+    @Test
     fun partialFetchesDoNotReuseStaleResults() {
         var stored: String? = null
         var fetches = 0
