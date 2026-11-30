@@ -4,54 +4,130 @@ import com.sun.net.httpserver.HttpServer
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.URL
-import java.util.Collections
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import tv.projectivy.plugin.wallpaperprovider.api.Wallpaper
 
 class WallpaperProviderServiceTest {
-    private fun withResponse(status: Int, location: String?, test: (URL) -> Unit) {
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/") { exchange ->
-            assertEquals("HEAD", exchange.requestMethod)
-            if (location != null) exchange.responseHeaders.add("Location", location)
-            exchange.sendResponseHeaders(status, -1)
-            exchange.close()
+    @Test
+    fun requestsJsonBatchAndRemovesDuplicateWallpapers() {
+        var requestUrl: URL? = null
+        val wallpapers = loadRandomWallpapers(2, true) { url ->
+            requestUrl = url
+            """
+                {
+                  "wallpapers": [
+                    {"filename": "one.jpg", "source_url": "https://example.com/one.jpg"},
+                    {"filename": "one.jpg", "source_url": "https://example.com/one.jpg"},
+                    {"filename": "two.jpg", "source_url": "https://example.com/two.jpg"}
+                  ]
+                }
+            """.trimIndent()
         }
-        server.start()
-        try {
-            test(URL("http://127.0.0.1:${server.address.port}/?random=1"))
-        } finally {
-            server.stop(0)
-        }
+
+        assertTrue(requestUrl.toString().contains("random="))
+        assertTrue(requestUrl.toString().contains("response=json"))
+        assertTrue(requestUrl.toString().contains("count=2"))
+        assertEquals(2, wallpapers.size)
+        assertEquals(2, wallpapers.map { it.uri }.toSet().size)
+        assertEquals(listOf("one.jpg", "two.jpg"), wallpapers.map { it.title })
     }
 
     @Test
-    fun providesSeveralDistinctRandomWallpapers() {
-        val requestUrls = Collections.synchronizedList(mutableListOf<String>())
+    fun usesCollectionFallbackWhenPrimaryApiFails() {
+        val requestUrls = mutableListOf<URL>()
+        val fallbackResponse = """
+            [
+              {"name": "fallback-one.jpg", "download_url": "https://example.com/fallback-one.jpg"},
+              {"name": "fallback-one.jpg", "download_url": "https://example.com/fallback-one.jpg"},
+              {"name": "fallback-two.jpg", "download_url": "https://example.com/fallback-two.jpg"}
+            ]
+        """.trimIndent()
 
-        val wallpapers = loadRandomWallpapers(6, true) { url ->
-            requestUrls.add(url.toString())
-            url.toString() to "wallpaper.jpg"
+        val wallpapers = loadRandomWallpapers(2, false, onPrimaryFailure = {}) { url ->
+            requestUrls.add(url)
+            if (url.host == "minimalistic-wallpaper.demolab.com") {
+                throw IOException("Primary API unavailable")
+            }
+            fallbackResponse
         }
 
-        assertEquals(6, wallpapers.size)
-        assertEquals(6, requestUrls.toSet().size)
-        assertEquals(6, wallpapers.map { it.uri }.toSet().size)
+        assertEquals(2, requestUrls.size)
+        assertEquals("cdn.jsdelivr.net", requestUrls.last().host)
+        assertEquals(
+            "/gh/DenverCoder1/minimalistic-wallpaper-collection@main/api/generated/images.json",
+            requestUrls.last().path
+        )
+        assertEquals(2, wallpapers.size)
+        assertEquals(2, wallpapers.map { it.uri }.toSet().size)
+        assertTrue(wallpapers.all { it.actionUri == null })
+        assertTrue(wallpapers.all { it.title?.startsWith("fallback-") == true })
+    }
+
+    @Test
+    fun usesCollectionFallbackWhenPrimaryResponseIsInvalid() {
+        val fallbackResponse =
+            """[{"name":"fallback.jpg","download_url":"https://example.com/fallback.jpg"}]"""
+
+        val wallpapers = loadRandomWallpapers(1, false, onPrimaryFailure = {}) { url ->
+            if (url.host == "minimalistic-wallpaper.demolab.com") "{}" else fallbackResponse
+        }
+
+        assertEquals("fallback.jpg", wallpapers.single().title)
     }
 
     @Test
     fun actionUriFollowsShowActionButtonSetting() {
+        val response = """{"wallpapers":[{"filename":"image.jpg","source_url":"https://example.com/image.jpg"}]}"""
         for (showActionButton in listOf(true, false)) {
             val wallpaper = loadRandomWallpapers(1, showActionButton) {
-                "https://example.com/image.jpg" to "image.jpg"
+                response
             }.single()
 
             assertEquals(
                 if (showActionButton) wallpaper.uri else null,
                 wallpaper.actionUri
             )
+        }
+    }
+
+    @Test
+    fun fetchesJsonResponseWithGet() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val response = """{"wallpapers":[]}"""
+        server.createContext("/") { exchange ->
+            assertEquals("GET", exchange.requestMethod)
+            val bytes = response.toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        try {
+            assertEquals(
+                response,
+                fetchWallpaperJson(URL("http://127.0.0.1:${server.address.port}/?response=json"))
+            )
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun rejectsUnsuccessfulApiResponses() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            exchange.sendResponseHeaders(503, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            assertThrows(IOException::class.java) {
+                fetchWallpaperJson(URL("http://127.0.0.1:${server.address.port}/"))
+            }
+        } finally {
+            server.stop(0)
         }
     }
 
@@ -163,38 +239,4 @@ class WallpaperProviderServiceTest {
         assertEquals(3, fetches)
     }
 
-    @Test
-    fun usesRedirectUrlAndFilename() {
-        withResponse(302, "https://example.com/images/yefedlger-eolyn.jpg") { url ->
-            assertEquals(
-                "https://example.com/images/yefedlger-eolyn.jpg" to "yefedlger-eolyn.jpg",
-                resolveWallpaper(url)
-            )
-        }
-    }
-
-    @Test
-    fun resolvesRelativeRedirectAndDecodesFilename() {
-        withResponse(302, "/images/hello%20world.jpg?size=large") { url ->
-            assertEquals(
-                "http://127.0.0.1:${url.port}/images/hello%20world.jpg?size=large" to "hello world.jpg",
-                resolveWallpaper(url)
-            )
-        }
-    }
-
-    @Test
-    fun rejectsInvalidResponses() {
-        for ((status, location) in listOf(
-            200 to "https://example.com/image.jpg",
-            302 to null,
-            302 to "https://example.com/images/",
-            302 to "file:///image.jpg",
-            302 to "https://example.com/bad url.jpg"
-        )) {
-            withResponse(status, location) { url ->
-                assertThrows(IOException::class.java) { resolveWallpaper(url) }
-            }
-        }
-    }
 }

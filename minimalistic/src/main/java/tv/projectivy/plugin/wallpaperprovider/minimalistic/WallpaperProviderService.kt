@@ -11,8 +11,7 @@ import java.net.URI
 import java.net.URISyntaxException
 import java.net.URL
 import java.util.UUID
-import java.util.concurrent.Callable
-import java.util.concurrent.Executors
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -20,6 +19,8 @@ import tv.projectivy.plugin.wallpaperprovider.api.Event
 import tv.projectivy.plugin.wallpaperprovider.api.IWallpaperProviderService
 import tv.projectivy.plugin.wallpaperprovider.api.Wallpaper
 import tv.projectivy.plugin.wallpaperprovider.api.WallpaperType
+
+private val wallpaperApiJson = Json { ignoreUnknownKeys = true }
 
 class WallpaperProviderService : Service() {
     private lateinit var cache: WallpaperCache
@@ -33,7 +34,7 @@ class WallpaperProviderService : Service() {
             read = { cacheStorage.getString("wallpapers", null) },
             write = { cacheStorage.edit().putString("wallpapers", it).apply() },
             now = System::currentTimeMillis,
-            fetch = { count -> loadRandomWallpapers(count, false, ::resolveWallpaper) }
+            fetch = { count -> loadRandomWallpapers(count, false) }
         )
     }
 
@@ -91,6 +92,21 @@ internal data class CachedWallpaper(val uri: String, val title: String?)
 @Serializable
 internal data class CachedWallpapers(val fetchedAt: Long, val wallpapers: List<CachedWallpaper>)
 
+@Serializable
+internal data class WallpaperApiResponse(val wallpapers: List<WallpaperApiEntry>)
+
+@Serializable
+internal data class WallpaperApiEntry(
+    val filename: String,
+    @SerialName("source_url") val sourceUrl: String
+)
+
+@Serializable
+internal data class FallbackWallpaper(
+    val name: String,
+    @SerialName("download_url") val downloadUrl: String
+)
+
 internal class WallpaperCache(
     private val read: () -> String?,
     private val write: (String?) -> Unit,
@@ -134,70 +150,94 @@ internal class WallpaperCache(
 internal fun loadRandomWallpapers(
     count: Int,
     showActionButton: Boolean,
-    resolver: (URL) -> Pair<String, String>
+    onPrimaryFailure: (IOException) -> Unit = {
+        Log.w("WallpaperProvider", "Wallpaper API failed; using collection fallback", it)
+    },
+    fetchJson: (URL) -> String = ::fetchWallpaperJson
 ): List<Wallpaper> {
     require(count > 0)
-    val executor = Executors.newFixedThreadPool(count)
-    try {
-        val futures = List(count) {
-            executor.submit(Callable<Wallpaper?> {
-                try {
-                    val url = URL(
-                        "https://minimalistic-wallpaper.demolab.com/?random=${UUID.randomUUID()}"
-                    )
-                    val (uri, title) = resolver(url)
-                    Wallpaper(
-                        uri = uri,
-                        type = WallpaperType.IMAGE,
-                        source = uri,
-                        title = title,
-                        author = "minimalistic-wallpaper.demolab.com",
-                        actionUri = if (showActionButton) uri else null
-                    )
-                } catch (e: IOException) {
-                    Log.e("WallpaperProvider", "Failed to resolve random wallpaper", e)
-                    null
-                }
-            })
+    val url = URL(
+        "https://minimalistic-wallpaper.demolab.com/?random=${UUID.randomUUID()}&response=json&count=$count"
+    )
+    val primaryFailure = try {
+        val response = wallpaperApiJson.decodeFromString<WallpaperApiResponse>(fetchJson(url))
+        val wallpapers = response.wallpapers
+            .distinctBy { it.sourceUrl }
+            .take(count)
+            .map { it.toWallpaper(showActionButton) }
+        if (wallpapers.size != count) {
+            throw IOException("Wallpaper API returned only ${wallpapers.size} unique wallpapers for count $count")
         }
-        return futures.mapNotNull { it.get() }
-    } catch (e: InterruptedException) {
-        Thread.currentThread().interrupt()
-        throw IOException("Interrupted while resolving random wallpapers", e)
-    } finally {
-        executor.shutdownNow()
+        return wallpapers
+    } catch (e: SerializationException) {
+        IOException("Invalid wallpaper API response", e)
+    } catch (e: IOException) {
+        e
+    }
+    onPrimaryFailure(primaryFailure)
+
+    return try {
+        val fallbackUrl = URL(
+            "https://cdn.jsdelivr.net/gh/DenverCoder1/minimalistic-wallpaper-collection@main/api/generated/images.json"
+        )
+        val fallbackWallpapers = wallpaperApiJson.decodeFromString<List<FallbackWallpaper>>(fetchJson(fallbackUrl))
+        val wallpapers = fallbackWallpapers
+            .shuffled()
+            .distinctBy { it.downloadUrl }
+            .take(count)
+            .map { it.toWallpaper(showActionButton) }
+        if (wallpapers.isEmpty()) {
+            throw IOException("Wallpaper collection fallback returned no wallpapers")
+        }
+        wallpapers
+    } catch (e: SerializationException) {
+        val error = IOException("Invalid wallpaper collection fallback response", e)
+        error.addSuppressed(primaryFailure)
+        throw error
+    } catch (e: IOException) {
+        e.addSuppressed(primaryFailure)
+        throw e
     }
 }
 
-internal fun resolveWallpaper(requestUrl: URL): Pair<String, String> {
+private fun FallbackWallpaper.toWallpaper(showActionButton: Boolean): Wallpaper =
+    toWallpaper(name, downloadUrl, showActionButton)
+
+private fun WallpaperApiEntry.toWallpaper(showActionButton: Boolean): Wallpaper =
+    toWallpaper(filename, sourceUrl, showActionButton)
+
+private fun toWallpaper(filename: String, sourceUrl: String, showActionButton: Boolean): Wallpaper {
+    val uri = try {
+        URI(sourceUrl)
+    } catch (e: URISyntaxException) {
+        throw IOException("Invalid wallpaper URL: $sourceUrl", e)
+    }
+    if (uri.scheme !in listOf("http", "https") || uri.host.isNullOrEmpty() || filename.isBlank()) {
+        throw IOException("Invalid wallpaper details: $filename, $sourceUrl")
+    }
+    val wallpaperUrl = uri.toASCIIString()
+    return Wallpaper(
+        uri = wallpaperUrl,
+        type = WallpaperType.IMAGE,
+        source = wallpaperUrl,
+        title = filename,
+        author = "minimalistic-wallpaper.demolab.com",
+        actionUri = if (showActionButton) wallpaperUrl else null
+    )
+}
+
+internal fun fetchWallpaperJson(requestUrl: URL): String {
     val connection = requestUrl.openConnection() as HttpURLConnection
     try {
-        connection.requestMethod = "HEAD"
-        connection.instanceFollowRedirects = false
+        connection.requestMethod = "GET"
         connection.connectTimeout = 10_000
         connection.readTimeout = 10_000
 
         val status = connection.responseCode
-        if (status !in listOf(301, 302, 303, 307, 308)) {
-            throw IOException("Unexpected wallpaper response: HTTP $status")
+        if (status !in 200..299) {
+            throw IOException("Unexpected wallpaper API response: HTTP $status")
         }
-        val location = connection.getHeaderField("Location")
-            ?: throw IOException("Wallpaper redirect has no Location header")
-        val uri = try {
-            requestUrl.toURI().resolve(URI(location))
-        } catch (e: URISyntaxException) {
-            throw IOException("Invalid wallpaper redirect URL", e)
-        } catch (e: IllegalArgumentException) {
-            throw IOException("Invalid wallpaper redirect URL", e)
-        }
-        if (uri.scheme !in listOf("http", "https") || uri.host.isNullOrEmpty()) {
-            throw IOException("Invalid wallpaper redirect URL: $uri")
-        }
-        val path = uri.path
-        if (path.isNullOrEmpty() || path.endsWith('/')) {
-            throw IOException("Wallpaper redirect URL has no filename: $uri")
-        }
-        return uri.toASCIIString() to path.substringAfterLast('/')
+        return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
     } finally {
         connection.disconnect()
     }
