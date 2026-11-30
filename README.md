@@ -38,7 +38,7 @@ A Projectivy Launcher wallpaper provider using the [Minimalistic Wallpaper Colle
 
 These are ideas for consideration, not committed release plans.
 
-- Add wallpaper collection or category filters. Changes can be made upstream in the source API integration and propagated to the plugin.
+- Add size or category filters. Changes can be made upstream in the source API integration and propagated to the plugin.
 - Let users mark wallpapers as favorites or exclude them from future rotations.
 - Support additional wallpaper collections or user-provided image sources. (Note: The official Overflight plugin supports JSON sources already so it may not be necessary to implement it here.)
 - Offer an offline gallery by saving selected wallpapers locally.
