@@ -9,6 +9,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tv.projectivy.plugin.wallpaperprovider.api.Wallpaper
+import tv.projectivy.plugin.wallpaperprovider.api.WallpaperType
 
 class WallpaperProviderServiceTest {
     @Test
@@ -19,9 +20,9 @@ class WallpaperProviderServiceTest {
             """
                 {
                   "wallpapers": [
-                    {"filename": "one.jpg", "source_url": "https://example.com/one.jpg"},
-                    {"filename": "one.jpg", "source_url": "https://example.com/one.jpg"},
-                    {"filename": "two.jpg", "source_url": "https://example.com/two.jpg"}
+                    {"filename": "one.jpg", "author": "Artist One", "title": "First Image", "source_url": "https://example.com/one.jpg"},
+                    {"filename": "one.jpg", "author": "Artist One", "title": "First Image", "source_url": "https://example.com/one.jpg"},
+                    {"filename": "two.jpg", "author": "Artist Two", "title": "Second Image", "source_url": "https://example.com/two.jpg"}
                   ]
                 }
             """.trimIndent()
@@ -32,7 +33,14 @@ class WallpaperProviderServiceTest {
         assertTrue(requestUrl.toString().contains("count=2"))
         assertEquals(2, wallpapers.size)
         assertEquals(2, wallpapers.map { it.uri }.toSet().size)
-        assertEquals(listOf("one.jpg", "two.jpg"), wallpapers.map { it.title })
+        assertEquals(listOf("First Image", "Second Image"), wallpapers.map { it.title })
+        assertEquals("Artist One", wallpapers.first().author)
+        assertEquals("https://example.com/one.jpg", wallpapers.first().uri)
+        assertEquals(WallpaperType.IMAGE, wallpapers.first().type)
+        assertEquals(
+            "https://minimalistic-wallpaper.demolab.com/#one.jpg",
+            wallpapers.first().source
+        )
     }
 
     @Test
@@ -80,17 +88,63 @@ class WallpaperProviderServiceTest {
 
     @Test
     fun actionUriFollowsShowActionButtonSetting() {
-        val response = """{"wallpapers":[{"filename":"image.jpg","source_url":"https://example.com/image.jpg"}]}"""
+        val response = """{"wallpapers":[{"filename":"image.jpg","author":"Artist","title":"Image","source_url":"https://example.com/image.jpg"}]}"""
         for (showActionButton in listOf(true, false)) {
             val wallpaper = loadRandomWallpapers(1, showActionButton) {
                 response
             }.single()
 
             assertEquals(
-                if (showActionButton) wallpaper.uri else null,
+                if (showActionButton) wallpaper.source else null,
                 wallpaper.actionUri
             )
         }
+    }
+
+    @Test
+    fun encodesFilenameInSourceAndUsesPageForActionUri() {
+        val response =
+            """{"wallpapers":[{"filename":"a name#1.png","author":"Artist","title":"Encoded","source_url":"https://example.com/image.png"}]}"""
+
+        val wallpaper = loadRandomWallpapers(1, true) { response }.single()
+
+        assertEquals(
+            "https://minimalistic-wallpaper.demolab.com/#a%20name%231.png",
+            wallpaper.source
+        )
+        assertEquals("https://example.com/image.png", wallpaper.uri)
+        assertEquals(wallpaper.source, wallpaper.actionUri)
+    }
+
+    @Test
+    fun migratesCachedPageUriToImageUriWithoutFetching() {
+        var stored: String? = """
+            {"fetchedAt":1000,"wallpapers":[{"uri":"https://minimalistic-wallpaper.demolab.com/#image.jpg","title":"Image","source":"https://example.com/image.jpg","author":"Artist"}]}
+        """.trimIndent()
+        val cache = WallpaperCache(
+            read = { stored },
+            write = { stored = it },
+            now = { 1_000L },
+            fetch = { throw AssertionError("Cache should not fetch") }
+        )
+
+        val wallpaper = cache.get(1, 1).single()
+
+        assertEquals("https://example.com/image.jpg", wallpaper.uri)
+        assertEquals("https://minimalistic-wallpaper.demolab.com/#image.jpg", wallpaper.source)
+        assertEquals("Image", wallpaper.title)
+        assertEquals("Artist", wallpaper.author)
+        assertEquals(wallpaper, cache.get(1, 1).single())
+        assertEquals(wallpaper.source, wallpaper.withActionButton(true).actionUri)
+        assertEquals(null, wallpaper.withActionButton(false).actionUri)
+    }
+
+    @Test
+    fun actionButtonUsesImageWhenSourceIsUnavailable() {
+        val wallpaper = Wallpaper(uri = "https://example.com/image.jpg")
+
+        assertEquals(wallpaper.uri, wallpaper.withActionButton(true).actionUri)
+        assertEquals(null, wallpaper.withActionButton(false).actionUri)
     }
 
     @Test
@@ -144,7 +198,12 @@ class WallpaperProviderServiceTest {
                 fetches++
                 List(count) {
                     val uri = "https://example.com/$fetches/$it"
-                    Wallpaper(uri = uri, title = "image $it", source = uri, author = "minimalistic-wallpaper.demolab.com")
+                    Wallpaper(
+                        uri = uri,
+                        title = "image $it",
+                        source = "https://example.com/source/$fetches/$it",
+                        author = "Artist $it"
+                    )
                 }
             }
         )
